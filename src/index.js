@@ -148,6 +148,8 @@ var ExhaustiveDeps = {
     ],
   },
   create: function (context) {
+    var sourceCode = context.sourceCode || context.getSourceCode();
+
     // Parse the `additionalHooks` regex.
     var additionalHooks = parseAdditionalHooks(context.options && context.options[0] && context.options[0].additionalHooks);
     var enableDangerousAutofixThisMayCauseInfiniteLoops = (context.options && context.options[0] && context.options[0].enableDangerousAutofixThisMayCauseInfiniteLoops) || false;
@@ -170,7 +172,7 @@ var ExhaustiveDeps = {
       context.report(problem);
     }
 
-    var scopeManager = context.getSourceCode().scopeManager; // Should be shared between visitors.
+    var scopeManager = sourceCode.scopeManager; // Should be shared between visitors.
 
     var setStateCallSites = new WeakMap();
     var stateVariables = new WeakSet();
@@ -627,11 +629,11 @@ var ExhaustiveDeps = {
             "Assignments to the '" +
             key +
             "' variable from inside React Hook " +
-            (context.getSourceCode().getText(reactiveHook) + " will be lost after each ") +
+            (sourceCode.getText(reactiveHook) + " will be lost after each ") +
             "render. To preserve the value over time, store it in a useRef " +
             "Hook and keep the mutable value in the '.current' property. " +
             "Otherwise, you can move this variable directly inside " +
-            (context.getSourceCode().getText(reactiveHook) + "."),
+            (sourceCode.getText(reactiveHook) + "."),
         });
       } // Remember which deps are stable and report bad usage first.
 
@@ -740,7 +742,7 @@ var ExhaustiveDeps = {
         // the user this in an error.
         reportProblem({
           node: declaredDependenciesNode,
-          message: "React Hook " + context.getSourceCode().getText(reactiveHook) + " was passed a " + "dependency list that is not an array literal. This means we " + "can't statically verify whether you've passed the correct " + "dependencies.",
+          message: "React Hook " + sourceCode.getText(reactiveHook) + " was passed a " + "dependency list that is not an array literal. This means we " + "can't statically verify whether you've passed the correct " + "dependencies.",
         });
       } else {
         declaredDependenciesNode.elements.forEach(function (declaredDependencyNode) {
@@ -752,7 +754,7 @@ var ExhaustiveDeps = {
           if (declaredDependencyNode.type === "SpreadElement") {
             reportProblem({
               node: declaredDependencyNode,
-              message: "React Hook " + context.getSourceCode().getText(reactiveHook) + " has a spread " + "element in its dependency array. This means we can't " + "statically verify whether you've passed the " + "correct dependencies.",
+              message: "React Hook " + sourceCode.getText(reactiveHook) + " has a spread " + "element in its dependency array. This means we can't " + "statically verify whether you've passed the " + "correct dependencies.",
             });
             return;
           } // Try to normalize the declared dependency. If we can't then an error
@@ -779,7 +781,7 @@ var ExhaustiveDeps = {
               } else {
                 reportProblem({
                   node: declaredDependencyNode,
-                  message: "React Hook " + context.getSourceCode().getText(reactiveHook) + " has a " + "complex expression in the dependency array. " + "Extract it to a separate variable so it can be statically checked.",
+                  message: "React Hook " + sourceCode.getText(reactiveHook) + " has a " + "complex expression in the dependency array. " + "Extract it to a separate variable so it can be statically checked.",
                 });
               }
 
@@ -1026,7 +1028,7 @@ var ExhaustiveDeps = {
         }
 
         if (isPropsOnlyUsedInMembers) {
-          extraWarning = " However, 'props' will change when *any* prop changes, so the " + "preferred fix is to destructure the 'props' object outside of " + ("the " + reactiveHookName + " call and refer to those specific props ") + ("inside " + context.getSourceCode().getText(reactiveHook) + ".");
+          extraWarning = " However, 'props' will change when *any* prop changes, so the " + "preferred fix is to destructure the 'props' object outside of " + ("the " + reactiveHookName + " call and refer to those specific props ") + ("inside " + sourceCode.getText(reactiveHook) + ".");
         }
       }
 
@@ -1169,7 +1171,7 @@ var ExhaustiveDeps = {
         node: declaredDependenciesNode,
         message:
           "React Hook " +
-          context.getSourceCode().getText(reactiveHook) +
+          sourceCode.getText(reactiveHook) +
           " has " + // To avoid a long message, show the next actionable item.
           (getWarningMessage(missingDependencies, "a", "missing", "include") || getWarningMessage(unnecessaryDependencies, "an", "unnecessary", "exclude") || getWarningMessage(duplicateDependencies, "a", "duplicate", "omit")) +
           extraWarning,
@@ -1239,7 +1241,7 @@ var ExhaustiveDeps = {
             return; // Handled
           } // We'll do our best effort to find it, complain otherwise.
 
-          var variable = context.getSourceCode().getScope(callback).set.get(callback.name);
+          var variable = sourceCode.getScope(callback).set.get(callback.name);
 
           if (variable == null || variable.defs == null) {
             // If it's not in scope, we don't care.
@@ -1837,7 +1839,7 @@ function parseAdditionalHooks(optionValue) {
   }
 }
 /**
- * ESLint won't assign node.parent to references from context.getSourceCode().getScope()
+ * ESLint won't assign node.parent to references from context.sourceCode.getScope()
  *
  * So instead we search for the node from an ancestor assigning node.parent
  * as we go. This mutates the AST.
@@ -1918,6 +1920,17 @@ function isAncestorNodeOf(a, b) {
   return a.range[0] <= b.range[0] && a.range[1] >= b.range[1];
 }
 
+var rules = {
+  "exhaustive-deps": ExhaustiveDeps,
+};
+
+var plugin = {
+  meta: {
+    name: "eslint-plugin-react-hooks-static-deps",
+  },
+  rules: rules,
+};
+
 var configs = {
   recommended: {
     plugins: ["react-hooks"],
@@ -1925,10 +1938,18 @@ var configs = {
       "react-hooks/exhaustive-deps": "warn",
     },
   },
+  "flat/recommended": {
+    plugins: {
+      "react-hooks": plugin,
+    },
+    rules: {
+      "react-hooks/exhaustive-deps": "warn",
+    },
+  },
 };
-var rules = {
-  "exhaustive-deps": ExhaustiveDeps,
-};
+
+plugin.configs = configs;
 
 exports.configs = configs;
 exports.rules = rules;
+exports.meta = plugin.meta;
